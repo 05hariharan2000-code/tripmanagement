@@ -2,6 +2,8 @@
 const bcrypt = require("bcrypt");
 const pool = require("../config/db");
 
+const { createToken } = require("../middleware/auth");
+
 const registerDriver = async (req, res) => {
     try {
         const { name, email, password } = req.body;
@@ -65,9 +67,10 @@ const loginDriver = async (req, res) => {
 
         const { password_hash, ...safeDriver } = driver;
 
-        res.status(200).json({
+                res.status(200).json({
             message: "Login successful",
-            driver: safeDriver
+            driver: safeDriver,
+            token: createToken(safeDriver.id, "driver")
         });
 
     } catch (error) {

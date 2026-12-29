@@ -2,14 +2,19 @@ import React, { useState, useEffect, useCallback } from "react";
 import "./PassengerDashboard.css";
 
 const API_URL = "http://localhost:5000";
+const emptyForm = { name: "", email: "", phone: "", password: "" };
 
 const formatCurrency = (amount) => `₹${Number(amount || 0).toFixed(2)}`;
 
 const PassengerDashboard = () => {
+    // without a token the passenger has to login again
     const [passenger, setPassenger] = useState(() =>
-        JSON.parse(localStorage.getItem("passenger"))
+        localStorage.getItem("passengerToken")
+            ? JSON.parse(localStorage.getItem("passenger"))
+            : null
     );
-    const [registerData, setRegisterData] = useState({ name: "", email: "", phone: "" });
+    const [isLogin, setIsLogin] = useState(true);
+    const [registerData, setRegisterData] = useState(emptyForm);
     const [pickup, setPickup] = useState("");
     const [destination, setDestination] = useState("");
     const [trip, setTrip] = useState(() => JSON.parse(localStorage.getItem("trip")));
@@ -48,14 +53,13 @@ const PassengerDashboard = () => {
         loadHistory();
     }, [loadHistory]);
 
-  
+    // live trip status from the server
     useEffect(() => {
         if (!passenger?.id) return;
 
         const socket = new WebSocket("ws://localhost:5000");
 
         socket.onopen = async () => {
-            console.log("Passenger socket connected");
             socket.send(JSON.stringify({ type: "passengerLogin", passengerId: passenger.id }));
 
             // catch up on anything missed while the page was closed
@@ -72,8 +76,6 @@ const PassengerDashboard = () => {
 
         socket.onmessage = (event) => {
             const data = JSON.parse(event.data);
-            console.log("Message from server:", data);
-
             if (data.type !== "tripStatus") return;
 
             setTrip((current) =>
@@ -92,6 +94,7 @@ const PassengerDashboard = () => {
         setRegisterData({ ...registerData, [e.target.name]: e.target.value });
     };
 
+    // used for both login and register
     const handleRegister = async (e) => {
         e.preventDefault();
         setLoading(true);
@@ -99,19 +102,20 @@ const PassengerDashboard = () => {
         setSuccess("");
 
         try {
-            const res = await fetch(`${API_URL}/passengers`, {
+            const res = await fetch(`${API_URL}/passengers${isLogin ? "/login" : ""}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(registerData)
             });
             const data = await res.json();
 
-            if (!res.ok) throw new Error(data.message || "Registration failed");
+            if (!res.ok) throw new Error(data.message || "Something went wrong");
 
-            setPassenger(data.passenger);
+            localStorage.setItem("passengerToken", data.token);
             localStorage.setItem("passenger", JSON.stringify(data.passenger));
-            setSuccess("Registration successful!");
-            setRegisterData({ name: "", email: "", phone: "" });
+            setPassenger(data.passenger);
+            setRegisterData(emptyForm);
+            setSuccess(`Welcome, ${data.passenger.name}!`);
         } catch (err) {
             setError(err.message);
         } finally {
@@ -160,6 +164,7 @@ const PassengerDashboard = () => {
 
     const handleLogout = () => {
         localStorage.removeItem("passenger");
+        localStorage.removeItem("passengerToken");
         setPassenger(null);
         setTrip(null);
         setHistory([]);
@@ -187,28 +192,41 @@ const PassengerDashboard = () => {
 
                 {!passenger ? (
                     <section className="passenger-card">
-                        <h2>Passenger Registration</h2>
+                        <h2>{isLogin ? "Passenger Login" : "Passenger Registration"}</h2>
                         <p className="section-description">
-                            Create your passenger account to book a trip.
+                            {isLogin ? "Login to book a trip." : "Create your passenger account."}
                         </p>
 
                         <form onSubmit={handleRegister}>
-                            <label>Full Name</label>
-                            <input type="text" name="name" placeholder="Enter your name"
-                                value={registerData.name} onChange={handleRegisterChange} required />
+                            {!isLogin && (
+                                <>
+                                    <label>Full Name</label>
+                                    <input type="text" name="name" placeholder="Enter your name"
+                                        value={registerData.name} onChange={handleRegisterChange} required />
+
+                                    <label>Phone Number</label>
+                                    <input type="tel" name="phone" placeholder="Enter your phone number"
+                                        value={registerData.phone} onChange={handleRegisterChange} required />
+                                </>
+                            )}
 
                             <label>Email Address</label>
                             <input type="email" name="email" placeholder="Enter your email"
                                 value={registerData.email} onChange={handleRegisterChange} required />
 
-                            <label>Phone Number</label>
-                            <input type="tel" name="phone" placeholder="Enter your phone number"
-                                value={registerData.phone} onChange={handleRegisterChange} required />
+                            <label>Password</label>
+                            <input type="password" name="password" placeholder="Enter your password"
+                                value={registerData.password} onChange={handleRegisterChange} required />
 
                             <button type="submit" className="primary-btn" disabled={loading}>
-                                {loading ? "Registering..." : "Register"}
+                                {loading ? "Please wait..." : isLogin ? "Login" : "Register"}
                             </button>
                         </form>
+
+                        <button type="button" className="refresh-btn" style={{ marginTop: 16 }}
+                            onClick={() => { setIsLogin(!isLogin); setError(""); }}>
+                            {isLogin ? "New passenger? Register" : "Have an account? Login"}
+                        </button>
                     </section>
                 ) : (
                     <>

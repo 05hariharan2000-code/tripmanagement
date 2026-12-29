@@ -1,39 +1,57 @@
 const pool = require("../config/db");
+const bcrypt = require("bcrypt");
+const { createToken } = require("../middleware/auth");
 
 const addPassenger = async (req, res) => {
     try {
-        const { name, email, phone } = req.body;
+        const { name, email, phone, password } = req.body;
 
-        if (!name || !email || !phone) {
-            return res.status(400).json({
-                message: "Name, email and phone are required"
-            });
+        if (!name || !email || !phone || !password || password.length < 8) {
+            return res.status(400).json({ message: "Fill all fields. Password needs 8 characters" });
+        }
+
+        const hashed = await bcrypt.hash(password, 10);
+        const result = await pool.query(
+            `INSERT INTO passengers (name, email, phone, password_hash)
+             VALUES ($1, $2, $3, $4)
+             RETURNING id, name, email, phone`,
+            [name, email.toLowerCase(), phone, hashed]
+        );
+        const passenger = result.rows[0];
+
+        res.status(201).json({ passenger, token: createToken(passenger.id, "passenger") });
+    } catch (error) {
+        console.error(error);
+        if (error.code === "23505") {
+            return res.status(409).json({ message: "Email or phone already exists" });
+        }
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+const loginPassenger = async (req, res) => {
+    try {
+        const { email, password } = req.body;
+
+        if (!email || !password) {
+            return res.status(400).json({ message: "Email and password are required" });
         }
 
         const result = await pool.query(
-            `INSERT INTO passengers (name, email, phone)
-             VALUES ($1, $2, $3)
-             RETURNING *`,
-            [name, email, phone]
+            "SELECT * FROM passengers WHERE LOWER(email) = LOWER($1)",
+            [email]
         );
+        const found = result.rows[0];
 
-        res.status(201).json({
-            message: "Passenger created successfully",
-            passenger: result.rows[0]
-        });
-
-    } catch (error) {
-        console.error(error);
-
-        if (error.code === "23505") {
-            return res.status(409).json({
-                message: "Email or phone already exists"
-            });
+        if (!found || !(await bcrypt.compare(password, found.password_hash || ""))) {
+            return res.status(401).json({ message: "Invalid email or password" });
         }
 
-        res.status(500).json({
-            message: "Internal server error"
-        });
+        const { password_hash, ...passenger } = found;
+        res.json({ passenger, token: createToken(passenger.id, "passenger") });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Internal server error" });
     }
 };
 
@@ -73,4 +91,4 @@ AND o.status IN ('ACCEPTED', 'COMPLETED')
     }
 };
 
-module.exports = { addPassenger, getCompletedTrips };
+module.exports = { addPassenger, getCompletedTrips,loginPassenger };

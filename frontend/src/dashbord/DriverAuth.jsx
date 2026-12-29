@@ -31,7 +31,8 @@ const DriverAuth = ({ onLogin }) => {
                 return;
             }
 
-            onLogin(data.driver);
+            if (data.token) sessionStorage.setItem("driverToken", data.token);
+onLogin(data.driver);
         } catch (err) {
             setError("Cannot connect to server");
         }
