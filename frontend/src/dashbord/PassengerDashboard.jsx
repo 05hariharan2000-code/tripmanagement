@@ -6,8 +6,23 @@ const emptyForm = { name: "", email: "", phone: "", password: "" };
 
 const formatCurrency = (amount) => `₹${Number(amount || 0).toFixed(2)}`;
 
+const authFetch = (path, options = {}) =>
+    fetch(API_URL + path, {
+        ...options,
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("passengerToken")}`
+        }
+    }).then((res) => {
+    
+        if (res.status === 401) {
+            localStorage.removeItem("passengerToken");
+            window.location.reload();
+        }
+        return res;
+    });
 const PassengerDashboard = () => {
-    // without a token the passenger has to login again
+
     const [passenger, setPassenger] = useState(() =>
         localStorage.getItem("passengerToken")
             ? JSON.parse(localStorage.getItem("passenger"))
@@ -37,7 +52,7 @@ const PassengerDashboard = () => {
         setHistoryError("");
 
         try {
-            const res = await fetch(`${API_URL}/passengers/${passenger.id}/trips/completed`);
+            const res = await authFetch(`/passengers/${passenger.id}/trips/completed`);
             if (!res.ok) throw new Error("Could not load trip history");
 
             const data = await res.json();
@@ -60,14 +75,14 @@ const PassengerDashboard = () => {
         const socket = new WebSocket("ws://localhost:5000");
 
         socket.onopen = async () => {
-            socket.send(JSON.stringify({ type: "passengerLogin", passengerId: passenger.id }));
+           socket.send(JSON.stringify({ type: "passengerLogin", token: localStorage.getItem("passengerToken") }));
 
-            // catch up on anything missed while the page was closed
+           
             const saved = JSON.parse(localStorage.getItem("trip"));
             if (!saved) return;
 
             try {
-                const res = await fetch(`${API_URL}/trips/${saved.id}`);
+                const res = await authFetch(`/trips/${saved.id}`);
                 if (res.ok) setTrip((await res.json()).trip);
             } catch (err) {
                 console.log(err);
@@ -137,9 +152,8 @@ const PassengerDashboard = () => {
         setTrip(null);
 
         try {
-            const res = await fetch(`${API_URL}/trips`, {
+            const res = await authFetch("/trips", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     trip_code: `TRIP-${Date.now()}`,
                     pickup: pickup.trim(),

@@ -4,6 +4,7 @@ const http = require("http");
 const WebSocket = require("ws");
 const express = require("express");
 const cors = require("cors");
+const jwt = require("jsonwebtoken");
 const pool = require("./config/db");
 const {
     registerDriver,
@@ -23,18 +24,21 @@ wss.on("connection", (ws) => {
     ws.on("message", (message) => {
         try {
             const data = JSON.parse(message.toString());
+            // throws if the token is missing, fake or expired
+            const user = jwt.verify(data.token, process.env.JWT_SECRET);
 
-            if (data.type === "driverLogin") {
-                registerDriver(data.driverId, ws);
-                console.log("Connected Driver ID:", data.driverId);
+            if (data.type === "driverLogin" && user.role === "driver") {
+                registerDriver(user.id, ws);
+                console.log("Connected Driver ID:", user.id);
             }
 
-            if (data.type === "passengerLogin") {
-                registerPassenger(data.passengerId, ws);
-                console.log("Connected Passenger ID:", data.passengerId);
+            if (data.type === "passengerLogin" && user.role === "passenger") {
+                registerPassenger(user.id, ws);
+                console.log("Connected Passenger ID:", user.id);
             }
         } catch (error) {
-            console.log("Invalid WebSocket message:", error.message);
+            console.log("WebSocket login rejected:", error.message);
+            ws.close();
         }
     });
 

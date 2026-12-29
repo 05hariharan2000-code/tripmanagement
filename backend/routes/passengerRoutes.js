@@ -1,10 +1,11 @@
 const express = require("express");
 const router = express.Router();
-
-const { addPassenger, getCompletedTrips,loginPassenger } = require("../controllers/passengerController");
+const { addPassenger, loginPassenger, getCompletedTrips } = require("../controllers/passengerController");
+const { requireRole, ownId } = require("../middleware/auth");
 
 router.post("/passengers", addPassenger);
-router.get("/passengers/:passengerId/trips/completed", getCompletedTrips);
 router.post("/passengers/login", loginPassenger);
+router.get("/passengers/:passengerId/trips/completed",
+    requireRole("passenger"), ownId("passengerId"), getCompletedTrips);
 
 module.exports = router;

@@ -9,9 +9,16 @@ const money = (value) => Number(value || 0).toFixed(2);
 async function request(path, method = "GET", body) {
     const res = await fetch(API_URL + path, {
         method,
-        headers: { "Content-Type": "application/json" },
+                headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${sessionStorage.getItem("driverToken")}`
+        },
         body: body ? JSON.stringify(body) : undefined
     });
+        if (res.status === 401) {
+        sessionStorage.clear();
+        window.location.reload();
+    }
     const data = await res.json();
 
     if (!res.ok) throw new Error(data.message);
@@ -20,8 +27,10 @@ async function request(path, method = "GET", body) {
 
 const DriverDashboard = () => {
    
-    const [driver, setDriver] = useState(() =>
-        JSON.parse(sessionStorage.getItem("driver"))
+       const [driver, setDriver] = useState(() =>
+        sessionStorage.getItem("driverToken")
+            ? JSON.parse(sessionStorage.getItem("driver"))
+            : null
     );
     const [isLive, setIsLive] = useState(false);
     const [requests, setRequests] = useState([]);
@@ -39,7 +48,7 @@ const DriverDashboard = () => {
     };
 
     const logout = () => {
-        sessionStorage.removeItem("driver");
+             sessionStorage.removeItem("driverToken");
         setDriver(null);
     };
 
@@ -93,9 +102,8 @@ const DriverDashboard = () => {
 
             socket.onopen = () => {
                 setIsLive(true);
-                socket.send(JSON.stringify({ type: "driverLogin", driverId: Number(driverId) }));
-
-                // pick up anything sent while we were disconnected
+               socket.send(JSON.stringify({ type: "driverLogin", token: sessionStorage.getItem("driverToken") }));
+               
                 loadRequests(driverId);
                 loadActiveTrip(driverId);
             };
